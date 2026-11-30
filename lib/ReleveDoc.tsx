@@ -35,7 +35,6 @@ export default function ReleveDoc({ cliente, periodo, editado, d }: { cliente: s
         <tbody>{d.lineas.map((r, i) => <tr key={i}><td>{fechaFr(r.fecha)}</td><td>{r.prest}{r.proy && <div className="rv-sub">{r.proy}</div>}</td><td className="c">{r.nb}</td><td className="c">{r.detalle}</td><td className="r"><b>{hh(r.total)}</b></td></tr>)}</tbody>
         <tfoot><tr><td colSpan={4}>TOTAL GÉNÉRAL DES HEURES — {d.jours} jour{d.jours > 1 ? 's' : ''} d'intervention</td><td className="r">{hh(d.totalH)}</td></tr></tfoot>
       </table>
-      <div className="rv-firmas"><div><span>Basso Services Viticoles</span></div><div><span>Le client — bon pour accord (date, signature, cachet)</span></div></div>
     </>}
   </div>);
 }
