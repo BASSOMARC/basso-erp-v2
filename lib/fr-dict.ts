@@ -191,4 +191,8 @@ export const FR: Record<string, string> = {
   'Sin revisar. 1.º la secretaria (o el admin) lo revisa; 2.º el admin lo publica y el cliente lo ve en su espacio.': "Non vérifié. 1) le secrétariat (ou l'admin) le vérifie ; 2) l'admin le publie et le client le voit dans son espace.",
   'Para revisar: quita el borrador y que haya jornadas validadas ese mes.': 'Pour vérifier : décochez le brouillon et il faut des journées validées ce mois-là.',
   'No se puede pasar de 45 h.': 'Il est interdit de dépasser 45 h.',
+  '📲 Pon el ERP en tu móvil': "📲 Mettez l'ERP sur votre téléphone",
+  'Pulsa el botón Compartir (el cuadrado con la flecha) y elige «Añadir a pantalla de inicio».': "Appuyez sur le bouton Partager (le carré avec la flèche) puis choisissez « Sur l'écran d'accueil ».",
+  'Así lo abres con un icono, sin buscar el correo ni el enlace.': "Ouvrez-le avec une icône, sans chercher l'e-mail ni le lien.",
+  'Instalar': 'Installer',
 };

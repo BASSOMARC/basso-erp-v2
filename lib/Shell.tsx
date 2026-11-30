@@ -14,6 +14,34 @@ const NAV: Record<string, [string, string, string?][]> = {
   jefe: [['/fichaje', 'Mis jornadas']],
   cliente: [['/portal', 'Espace client']],
 };
+
+/* Invita a poner el ERP como icono en la pantalla de inicio del móvil (se puede cerrar y no vuelve a salir) */
+function InstalarApp() {
+  const [ev, setEv] = useState<any>(null); const [ios, setIos] = useState(false); const [ver, setVer] = useState(false);
+  useEffect(() => {
+    try {
+      const base = process.env.NEXT_PUBLIC_BASE_PATH || '';
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register(base + '/sw.js', { scope: base + '/' }).catch(() => {});
+      const instalada = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+      const movil = window.innerWidth <= 820 && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+      if (instalada || !movil || localStorage.getItem('instalar_cerrado')) return;
+      const esIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      setIos(esIos); if (esIos) setVer(true);
+      const h = (e: any) => { e.preventDefault(); setEv(e); setVer(true); };
+      window.addEventListener('beforeinstallprompt', h);
+      return () => window.removeEventListener('beforeinstallprompt', h);
+    } catch {}
+  }, []);
+  if (!ver) return null;
+  const cerrar = () => { try { localStorage.setItem('instalar_cerrado', '1'); } catch {} setVer(false); };
+  return (<div className="instalar">
+    <img src={(process.env.NEXT_PUBLIC_BASE_PATH || '') + '/icons/icon-192.png'} alt="" />
+    <div className="instalar-t"><b>📲 Pon el ERP en tu móvil</b>
+      <span>{ios ? 'Pulsa el botón Compartir (el cuadrado con la flecha) y elige «Añadir a pantalla de inicio».' : 'Así lo abres con un icono, sin buscar el correo ni el enlace.'}</span></div>
+    {!ios && ev && <button className="btn btn-g" onClick={async () => { try { ev.prompt(); await ev.userChoice; } catch {} setEv(null); cerrar(); }}>Instalar</button>}
+    <button className="btn" onClick={cerrar}>✕</button>
+  </div>);
+}
 function Avisos({ rol }: { rol: string }) {
   const [a, setA] = useState<any[]>([]);
   useEffect(() => { (async () => {
@@ -96,6 +124,7 @@ export default function Shell({ roles, children }: { roles: string[]; children: 
       <div className="who">{perfil.rol !== 'cliente' && <span className="lang"><button className={lang === 'es' ? 'on' : ''} onClick={() => cambiarIdioma('es')}>ES</button><button className={lang === 'fr' ? 'on' : ''} onClick={() => cambiarIdioma('fr')}>FR</button></span>}{perfil.nombre}{perfil.rol === 'cliente' ? '' : ' · ' + (lang === 'fr' ? ({ admin: 'administrateur', secretaria: 'secrétariat', jefe: "chef d'équipe" } as any)[perfil.rol] : perfil.rol)}<button className="btn" onClick={async () => { const n = prompt(t('pwdPrompt')); if (!n) return; if (n.length < 10) { alert(t('pwdShort')); return; } const { error } = await sb.auth.updateUser({ password: n }); alert(error ? t('pwdFail') + error.message : t('pwdOk')); }}>{t('changePwd')}</button><button className="btn" onClick={async () => { await sb.auth.signOut(); router.replace('/login'); }}>{t('logout')}</button></div>
     </div>
     {(perfil.rol === 'admin' || perfil.rol === 'secretaria') && <Avisos key={path} rol={perfil.rol} />}
+    <InstalarApp />
     <div className="content">{children(perfil)}</div>
   </>);
 }
