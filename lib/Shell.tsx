@@ -63,7 +63,7 @@ function Avisos({ rol }: { rol: string }) {
   const [exceso, setEx] = useState<any[]>([]); const [dia, setDia] = useState<any[]>([]);
   useEffect(() => { if (rol !== 'admin' && rol !== 'secretaria') return; (async () => {
     const d = new Date(Date.now() - 14 * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    const { data, error } = await sb.from('horas_semana').select('nombre,semana,horas').gte('semana', d).gt('horas', 45).order('semana', { ascending: false });
+    const { data, error } = await sb.from('horas_semana').select('nombre,semana,horas').gte('semana', d).gt('horas', 45).eq('sin_limite', false).order('semana', { ascending: false });
     if (!error) setEx(data || []);
     const d2 = new Date(Date.now() - 7 * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const r2 = await sb.from('horas_dia').select('nombre,fecha,horas').gte('fecha', d2).gt('horas', 10).order('fecha', { ascending: false });

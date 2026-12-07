@@ -99,8 +99,8 @@ function Jornada({ j, trabajadores, onChange }: any) {
     {
       const pres = lineas.filter(l => l.est === 'pres');
       const { data: oh } = await sb.rpc('horas_otras_jornadas', { p_fecha: j.fecha, p_jornada: j.id, p_trabajadores: pres.map(l => l.trabajador_id) });
-      const tot = (oh || []).map((o: any) => { const l = pres.find(x => x.trabajador_id === o.trabajador_id); const h = l ? num(l.h) + num(l.he) : 0; return { n: o.nombre, dia: Number(o.horas_dia) + h, sem: Number(o.horas_semana) + h, otras: Number(o.horas_dia) }; });
-      const d = tot.filter((x: any) => x.dia > 10); const w = tot.filter((x: any) => x.sem > 45);
+      const tot = (oh || []).map((o: any) => { const l = pres.find(x => x.trabajador_id === o.trabajador_id); const h = l ? num(l.h) + num(l.he) : 0; return { n: o.nombre, dia: Number(o.horas_dia) + h, sem: Number(o.horas_semana) + h, otras: Number(o.horas_dia), libre: !!o.sin_limite }; });
+      const d = tot.filter((x: any) => x.dia > 10); const w = tot.filter((x: any) => x.sem > 45 && !x.libre);
       const fmt = (x: any, k: string) => `• ${x.n}: ${Math.round(x[k] * 100) / 100} h`;
       if (d.length && !confirm(t('dayLimit', { n: d.map((x: any) => fmt(x, 'dia')).join('\n') }))) return;
       if (w.length && !confirm(t('weekLimit', { n: w.map((x: any) => fmt(x, 'sem')).join('\n') }))) return;
