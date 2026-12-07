@@ -195,4 +195,6 @@ export const FR: Record<string, string> = {
   'Pulsa el botón Compartir (el cuadrado con la flecha) y elige «Añadir a pantalla de inicio».': "Appuyez sur le bouton Partager (le carré avec la flèche) puis choisissez « Sur l'écran d'accueil ».",
   'Así lo abres con un icono, sin buscar el correo ni el enlace.': "Ouvrez-le avec une icône, sans chercher l'e-mail ni le lien.",
   'Instalar': 'Installer',
+  '⬇ Descargar PDF': '⬇ Télécharger le PDF',
+  '🖨 Imprimir': '🖨 Imprimer',
 };

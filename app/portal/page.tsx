@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Shell from '@/lib/Shell';
 import { sb } from '@/lib/supabase';
+import { descargarReleve } from '@/lib/releve-pdf';
 import ReleveDoc, { periodoFr, fechaCorta } from '@/lib/ReleveDoc';
 
 const fmtDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'long', year: 'numeric' });
@@ -25,10 +26,11 @@ function Contenido() {
   if (!js || !ps) return <div className="muted">Chargement…</div>;
   const totalH = js.reduce((s, j) => s + Number(j.horas), 0);
   const gm: Record<string, any[]> = {}; js.forEach(j => { (gm[j.fecha.slice(0, 7)] ||= []).push(j); });
+  rvs.forEach(r => { gm[r.hasta.slice(0, 7)] ||= []; });
   const meses = Object.entries(gm).sort((a, b) => b[0].localeCompare(a[0]));
-  if (verRv) { const [yy, mm] = verRv.mes.split('-').map(Number); return (<>
-    <div className="noprint row" style={{ marginBottom: 10 }}><button className="btn" onClick={() => setVerRv(null)}>← Retour</button><button className="btn btn-g" onClick={() => window.print()}>🖨 Imprimer / PDF</button></div>
-    <ReleveDoc cliente={info} periodo={periodoFr(yy, mm)} editado={fechaCorta(verRv.publicado_en.slice(0, 10))} d={verRv.datos} />
+  if (verRv) { const per = verRv.datos?.periodo || ('Du ' + fechaCorta(verRv.desde) + ' au ' + fechaCorta(verRv.hasta)); return (<>
+    <div className="noprint row" style={{ marginBottom: 10 }}><button className="btn" onClick={() => setVerRv(null)}>← Retour</button><button className="btn btn-g" onClick={() => descargarReleve(info, per, fechaCorta(verRv.publicado_en.slice(0, 10)), verRv.datos, verRv.desde + '_' + verRv.hasta)}>⬇ Télécharger le PDF</button><button className="btn" onClick={() => window.print()}>🖨 Imprimer</button></div>
+    <ReleveDoc cliente={info} periodo={per} editado={fechaCorta(verRv.publicado_en.slice(0, 10))} d={verRv.datos} />
   </>); }
   return (<>
     <h2 style={{ marginBottom: 4 }}>Espace client{info ? ' · ' + info : ''}</h2>
@@ -59,19 +61,19 @@ function Contenido() {
     })}
 
     <h3 style={{ margin: '16px 0 8px' }}>Journal des interventions</h3>
-    {js.length === 0 && <div className="card muted">Aucune intervention validée pour le moment.</div>}
+    {js.length === 0 && rvs.length === 0 && <div className="card muted">Aucune intervention validée pour le moment.</div>}
     {meses.map(([k, lista], idx) => {
-      const rv = rvs.find(r => r.mes.slice(0, 7) === k); const [yy, mm] = k.split('-').map(Number);
+      const rvl = rvs.filter(r => r.hasta.slice(0, 7) === k); const [yy, mm] = k.split('-').map(Number);
       const open = abierto === k || (abierto === '' && idx === 0);
       const h = lista.reduce((s, j) => s + Number(j.horas), 0);
       return (<div className="card" key={k}>
         <div className="row" style={{ justifyContent: 'space-between', cursor: 'pointer' }} onClick={() => setAbierto(open ? '_' : k)}>
           <b>{open ? '▾' : '▸'} {periodoFr(yy, mm)}</b><span className="muted">{lista.length} intervention{lista.length > 1 ? 's' : ''} · {nf(h)} h</span>
         </div>
-        {rv && <div className="row" style={{ marginTop: 6, justifyContent: 'space-between' }}>
-          <span>📄 Relevé d'heures — validé le {fechaCorta(rv.publicado_en.slice(0, 10))}</span>
+        {rvl.map((rv, i) => <div key={i} className="row" style={{ marginTop: 6, justifyContent: 'space-between' }}>
+          <span>📄 Relevé d'heures — {rv.datos?.periodo || ('Du ' + fechaCorta(rv.desde) + ' au ' + fechaCorta(rv.hasta))} · validé le {fechaCorta(rv.publicado_en.slice(0, 10))}</span>
           <button className="btn" onClick={() => setVerRv(rv)}>Ouvrir / PDF</button>
-        </div>}
+        </div>)}
         {open && <div style={{ overflowX: 'auto', marginTop: 8 }}><table>
           <thead><tr><th>Date</th><th>Prestation</th><th>Chantier</th><th>Personnes</th><th>Heures</th><th>Réalisé</th></tr></thead>
           <tbody>{lista.map((j, i) => (<tr key={i}>
