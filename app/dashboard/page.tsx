@@ -16,6 +16,7 @@ const ymd = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toI
 const suma = (d: string, n: number) => ymd(new Date(new Date(d + 'T12:00').getTime() + n * 864e5));
 const lunes = (d: string) => suma(d, -((new Date(d + 'T12:00').getDay() + 6) % 7));
 const fdm = (f: string) => f.slice(8) + '/' + f.slice(5, 7);
+const INICIO_CAMPANA = '2026-11-01'; // el Dinero cuenta desde noviembre de 2026; lo anterior es pasado
 const pc = (i: number, c: number) => (i > 0 ? Math.round((i - c) / i * 100) + ' %' : '—');
 
 function Dinero() {
@@ -25,7 +26,7 @@ function Dinero() {
   useEffect(() => { (async () => {
     const h = ymd(new Date()); const fin = ymd(new Date(Number(h.slice(0, 4)), Number(h.slice(5, 7)), 1));
     try {
-      setM(await cargarMargen(h.slice(0, 4) + '-01-01', fin));
+      setM(await cargarMargen(INICIO_CAMPANA, fin));
       const q = await todas((x, z) => sb.from('jornada_trabajador').select('horas_normal,horas_extra,jornadas!inner(id,fecha,estado,tareas(clientes(nombre)))').is('borrado_en', null).eq('confirmado', true).eq('ausente', false).eq('jornadas.estado', 'planificada').lte('jornadas.fecha', h).order('id').range(x, z));
       const g: Record<string, { fecha: string; cliente: string; horas: number }> = {};
       q.forEach((r: any) => { const hh = Number(r.horas_normal) + Number(r.horas_extra); if (hh <= 0) return; const j = r.jornadas; const x = (g[j.id] ||= { fecha: j.fecha, cliente: j.tareas?.clientes?.nombre || '—', horas: 0 }); x.horas += hh; });
@@ -83,7 +84,7 @@ function Dinero() {
     </div>
     <div className="card" style={{ overflowX: 'auto' }}>
       <div className="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>Rentabilidad por proyecto y trabajo facturado</h3>
-        <div className="row"><button className={'btn' + (vista === 'todo' ? ' btn-g' : '')} onClick={() => setVista('todo')}>Todo el año</button><button className={'btn' + (vista === 'mes' ? ' btn-g' : '')} onClick={() => setVista('mes')}>Solo este mes</button></div></div>
+        <div className="row"><button className={'btn' + (vista === 'todo' ? ' btn-g' : '')} onClick={() => setVista('todo')}>Toda la campaña</button><button className={'btn' + (vista === 'mes' ? ' btn-g' : '')} onClick={() => setVista('mes')}>Solo este mes</button></div></div>
       {proy.length === 0 ? <div className="muted" style={{ marginTop: 8 }}>Aún no hay jornadas fichadas.</div> :
         <table style={{ whiteSpace: 'nowrap', marginTop: 8 }}><thead><tr><th>Proyecto / trabajo</th><th>Horas</th><th>Avance</th><th>Ingreso</th><th>Coste</th><th>Margen</th><th>%</th></tr></thead>
           <tbody>{proy.map(g => { const mg = g.ingreso - g.coste; const hecho = g.objetivo > 0 && g.cant > 0 ? Math.round(g.cant / g.objetivo * 100) : null; const proj = g.objetivo > 0 && g.cant > 0 && g.sinTarifa === 0 ? mg / g.cant * g.objetivo : null;
