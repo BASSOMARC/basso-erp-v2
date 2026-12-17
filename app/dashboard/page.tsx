@@ -12,41 +12,97 @@ const f2 = (n: number) => n.toLocaleString(loc(), { minimumFractionDigits: 0, ma
 const eur = (n: number) => n.toLocaleString(loc(), { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' €';
 const col = (n: number) => (n < 0 ? 'var(--r)' : 'var(--ok)');
 
+const ymd = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const suma = (d: string, n: number) => ymd(new Date(new Date(d + 'T12:00').getTime() + n * 864e5));
+const lunes = (d: string) => suma(d, -((new Date(d + 'T12:00').getDay() + 6) % 7));
+const fdm = (f: string) => f.slice(8) + '/' + f.slice(5, 7);
+const pc = (i: number, c: number) => (i > 0 ? Math.round((i - c) / i * 100) + ' %' : '—');
+
 function Dinero() {
   const [m, setM] = useState<{ js: Jm[]; sinCoste: number; sinTarifa: number } | null>(null); const [err, setErr] = useState('');
+  const [sinFichar, setSinFichar] = useState<{ fecha: string; cliente: string; horas: number }[]>([]);
+  const [vista, setVista] = useState<'mes' | 'todo'>('todo');
   useEffect(() => { (async () => {
-    const hoy = new Date(); const ini = new Date(hoy.getFullYear(), hoy.getMonth(), 1); const fin = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
-    const desde = new Date(Math.min(ini.getTime(), hoy.getTime() - 13 * 864e5));
-    try { setM(await cargarMargen(iso(new Date(desde.getTime() - desde.getTimezoneOffset() * 6e4)), iso(new Date(fin.getTime() - fin.getTimezoneOffset() * 6e4)))); } catch (e: any) { setErr(e.message); }
+    const h = ymd(new Date()); const fin = ymd(new Date(Number(h.slice(0, 4)), Number(h.slice(5, 7)), 1));
+    try {
+      setM(await cargarMargen(h.slice(0, 4) + '-01-01', fin));
+      const q = await todas((x, z) => sb.from('jornada_trabajador').select('horas_normal,horas_extra,jornadas!inner(id,fecha,estado,tareas(clientes(nombre)))').is('borrado_en', null).eq('confirmado', true).eq('ausente', false).eq('jornadas.estado', 'planificada').lte('jornadas.fecha', h).order('id').range(x, z));
+      const g: Record<string, { fecha: string; cliente: string; horas: number }> = {};
+      q.forEach((r: any) => { const hh = Number(r.horas_normal) + Number(r.horas_extra); if (hh <= 0) return; const j = r.jornadas; const x = (g[j.id] ||= { fecha: j.fecha, cliente: j.tareas?.clientes?.nombre || '—', horas: 0 }); x.horas += hh; });
+      setSinFichar(Object.values(g).sort((x, y) => x.fecha.localeCompare(y.fecha)));
+    } catch (e: any) { setErr(e.message); }
   })(); }, []);
   if (err) return <div className="msg err">Dinero: {err}</div>;
   if (!m) return <div className="muted">Calculando márgenes…</div>;
-  const hoyS = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10); const mesS = hoyS.slice(0, 7);
+  const hoyS = ymd(new Date()); const mesS = hoyS.slice(0, 7);
   const fact = m.js.filter(j => !j.nf); const ferm = m.js.filter(j => j.nf);
   const sum = (a: Jm[], k: 'ingreso' | 'coste') => a.reduce((s, j) => s + j[k], 0);
-  const dia = (f: string) => { const a = fact.filter(j => j.fecha === f); return { i: sum(a, 'ingreso'), c: sum(a, 'coste'), n: a.length }; };
-  const hoyD = dia(hoyS); const mesA = fact.filter(j => j.fecha.startsWith(mesS)); const mesI = sum(mesA, 'ingreso'), mesC = sum(mesA, 'coste');
+  const rango = (d: string, h: string) => { const a = fact.filter(j => j.fecha >= d && j.fecha <= h); return { i: sum(a, 'ingreso'), c: sum(a, 'coste'), n: a.length, hr: a.reduce((s, j) => s + j.horas, 0) }; };
+  const dia = (f: string) => rango(f, f);
+  const lun = lunes(hoyS); const lunP = suma(lun, -7); const mesIni = mesS + '-01'; const mesPrev = (() => { const d = new Date(Number(hoyS.slice(0, 4)), Number(hoyS.slice(5, 7)) - 2, 1); return ymd(d); })();
+  const mesPrevFin = suma(mesIni, -1);
+  const periodos = [
+    { ...dia(hoyS), t: 'Hoy' }, { ...dia(suma(hoyS, -1)), t: 'Ayer' },
+    { ...rango(lun, suma(lun, 6)), t: 'Esta semana (lun–dom)' }, { ...rango(lunP, suma(lunP, 6)), t: 'Semana pasada' },
+    { ...rango(mesIni, ymd(new Date(Number(hoyS.slice(0, 4)), Number(hoyS.slice(5, 7)), 0))), t: 'Este mes' },
+    { ...rango(mesPrev, mesPrevFin), t: 'Mes pasado' },
+  ];
+  const hoyD = periodos[0]; const mesP = periodos[4]; const semP = periodos[2];
   const fermC = sum(ferm.filter(j => j.fecha.startsWith(mesS)), 'coste');
-  const ultimos = Array.from({ length: 14 }, (_, i) => { const f = new Date(new Date(hoyS + 'T12:00').getTime() - (13 - i) * 864e5).toISOString().slice(0, 10); const d = dia(f); return { f, mg: d.i - d.c, n: d.n }; });
+  const ultimos = Array.from({ length: 14 }, (_, i) => { const f = suma(hoyS, i - 13); const d = dia(f); return { f, mg: d.i - d.c, n: d.n }; });
   const maxA = Math.max(1, ...ultimos.map(u => Math.abs(u.mg)));
   const lista = fact.filter(j => j.fecha >= ultimos[0].f).slice(0, 40);
   const pierde = lista.filter(j => !j.sinTarifa && j.ingreso - j.coste < 0).length;
+  const sinVal = fact.filter(j => j.estado === 'fichada').length;
+  // Por proyecto / trabajo facturado
+  const G: Record<string, { nombre: string; cliente: string; estado: string; horas: number; ingreso: number; coste: number; cant: number; objetivo: number; uni: string; sinTarifa: number; desde: string; hasta: string; mod: string }> = {};
+  fact.filter(j => vista === 'todo' || j.fecha.startsWith(mesS)).forEach(j => {
+    const k = j.proyectoId || (j.cliente + '|' + j.servicio);
+    const g = (G[k] ||= { nombre: j.proyecto || (j.cliente + ' · ' + j.servicio), cliente: j.cliente, estado: j.proyEstado, horas: 0, ingreso: 0, coste: 0, cant: 0, objetivo: j.objetivo, uni: j.unidad || (j.modalidad === 'cepa' ? 'cepas' : j.modalidad === 'kg' ? 'kg' : ''), sinTarifa: 0, desde: j.fecha, hasta: j.fecha, mod: j.modalidad });
+    g.horas += j.horas; g.ingreso += j.ingreso; g.coste += j.coste; g.cant += j.cantidad; if (j.sinTarifa) g.sinTarifa++;
+    if (j.fecha < g.desde) g.desde = j.fecha; if (j.fecha > g.hasta) g.hasta = j.fecha;
+  });
+  const proy = Object.values(G).sort((x, y) => y.hasta.localeCompare(x.hasta) || y.ingreso - x.ingreso);
+  const tProy = proy.reduce((s, g) => ({ i: s.i + g.ingreso, c: s.c + g.coste, h: s.h + g.horas }), { i: 0, c: 0, h: 0 });
   return (<>
     <h3 style={{ margin: '18px 0 8px' }}>Dinero · lo que ganamos</h3>
     {(m.sinTarifa > 0 || m.sinCoste > 0) && <div className="msg err">Faltan datos: {m.sinTarifa > 0 && <>{m.sinTarifa} jornada(s) sin tarifa de venta (cuentan 0 €). </>}{m.sinCoste > 0 && <>{m.sinCoste} línea(s) sin coste por hora. </>}<Link href="/costes" style={{ color: 'inherit', fontWeight: 600 }}>Completar en Costes y tarifas →</Link></div>}
+    {sinFichar.length > 0 && <div className="msg err">Hay {sinFichar.length} jornada(s) con horas guardadas que nadie ha fichado y todavía no cuentan: {sinFichar.slice(-4).map(x => `${x.cliente} ${fdm(x.fecha)} (${Math.round(x.horas * 10) / 10} h)`).join(' · ')}. El jefe de equipo tiene que pulsar «Fichar».</div>}
     <div className="kpis">
       <div className="kpi"><div className="kn" style={{ color: col(hoyD.i - hoyD.c) }}>{hoyD.n ? eur(hoyD.i - hoyD.c) : '—'}</div><div className="kl">Margen de hoy{hoyD.n ? ` · factura ${eur(hoyD.i)}` : ' (sin jornadas fichadas)'}</div></div>
-      <div className="kpi"><div className="kn" style={{ color: col(mesI - mesC) }}>{eur(mesI - mesC)}</div><div className="kl">Margen del mes{mesI > 0 ? ` · ${Math.round((mesI - mesC) / mesI * 100)} %` : ''}</div></div>
-      <div className="kpi"><div className="kn">{eur(mesI)}</div><div className="kl">A facturar este mes</div></div>
-      <div className="kpi"><div className="kn">{eur(mesC)}</div><div className="kl">Coste mano de obra (clientes que se facturan)</div></div>
+      <div className="kpi"><div className="kn" style={{ color: col(semP.i - semP.c) }}>{semP.n ? eur(semP.i - semP.c) : '—'}</div><div className="kl">Margen de la semana{semP.i > 0 ? ` · ${pc(semP.i, semP.c)}` : ''}</div></div>
+      <div className="kpi"><div className="kn" style={{ color: col(mesP.i - mesP.c) }}>{eur(mesP.i - mesP.c)}</div><div className="kl">Margen del mes{mesP.i > 0 ? ` · ${pc(mesP.i, mesP.c)}` : ''}</div></div>
+      <div className="kpi"><div className="kn">{eur(mesP.i)}</div><div className="kl">A facturar este mes</div></div>
+      <div className="kpi"><div className="kn">{eur(mesP.c)}</div><div className="kl">Coste mano de obra (clientes que se facturan)</div></div>
       <div className="kpi"><div className="kn">{eur(fermC)}</div><div className="kl">Coste fermages (se recupera con la uva)</div></div>
+    </div>
+    <div className="card" style={{ overflowX: 'auto' }}><h3>Ganamos o perdemos · por periodo</h3>
+      <table style={{ whiteSpace: 'nowrap' }}><thead><tr><th>Periodo</th><th>Horas</th><th>Ingreso</th><th>Coste</th><th>Margen</th><th>%</th></tr></thead>
+        <tbody>{periodos.map(p => <tr key={p.t}><td><b>{p.t}</b></td><td>{p.n ? Math.round(p.hr * 10) / 10 : '—'}</td><td>{p.n ? eur(p.i) : '—'}</td><td>{p.n ? eur(p.c) : '—'}</td><td style={{ color: col(p.i - p.c), fontWeight: 700 }}>{p.n ? eur(p.i - p.c) : '—'}</td><td>{p.n ? pc(p.i, p.c) : '—'}</td></tr>)}</tbody></table>
+      <div className="muted" style={{ marginTop: 6 }}>Solo clientes que se facturan (sin fermages). Coste = horas × coste por hora, con recargo de horas extra.{sinVal > 0 ? ` Incluye ${sinVal} jornada(s) fichadas aún sin validar.` : ''}</div>
+    </div>
+    <div className="card" style={{ overflowX: 'auto' }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>Rentabilidad por proyecto y trabajo facturado</h3>
+        <div className="row"><button className={'btn' + (vista === 'todo' ? ' btn-g' : '')} onClick={() => setVista('todo')}>Todo el año</button><button className={'btn' + (vista === 'mes' ? ' btn-g' : '')} onClick={() => setVista('mes')}>Solo este mes</button></div></div>
+      {proy.length === 0 ? <div className="muted" style={{ marginTop: 8 }}>Aún no hay jornadas fichadas.</div> :
+        <table style={{ whiteSpace: 'nowrap', marginTop: 8 }}><thead><tr><th>Proyecto / trabajo</th><th>Horas</th><th>Avance</th><th>Ingreso</th><th>Coste</th><th>Margen</th><th>%</th></tr></thead>
+          <tbody>{proy.map(g => { const mg = g.ingreso - g.coste; const hecho = g.objetivo > 0 && g.cant > 0 ? Math.round(g.cant / g.objetivo * 100) : null; const proj = g.objetivo > 0 && g.cant > 0 && g.sinTarifa === 0 ? mg / g.cant * g.objetivo : null;
+            return (<tr key={g.nombre + g.desde}>
+              <td><b>{g.nombre}</b><div className="muted">{g.cliente} · {fdm(g.desde)}{g.desde !== g.hasta ? ' → ' + fdm(g.hasta) : ''}{g.estado === 'completado' ? ' · terminado' : ''}</div></td>
+              <td>{Math.round(g.horas * 10) / 10}</td>
+              <td>{g.cant > 0 ? <>{g.cant.toLocaleString(loc())} {g.uni}{g.objetivo > 0 ? <div className="muted">de {g.objetivo.toLocaleString(loc())} · {hecho} %</div> : null}</> : '—'}</td>
+              <td>{g.sinTarifa ? <span style={{ color: 'var(--r)' }}>sin tarifa</span> : eur(g.ingreso)}</td><td>{eur(g.coste)}</td>
+              <td style={{ color: g.sinTarifa ? 'var(--text2)' : col(mg), fontWeight: 700 }}>{g.sinTarifa ? '—' : eur(mg)}{proj !== null && <div className="muted" style={{ fontWeight: 400 }}>al 100 %: {eur(proj)}</div>}</td>
+              <td>{g.sinTarifa ? '—' : pc(g.ingreso, g.coste)}</td></tr>); })}
+            <tr><td><b>Total</b></td><td><b>{Math.round(tProy.h * 10) / 10}</b></td><td></td><td><b>{eur(tProy.i)}</b></td><td><b>{eur(tProy.c)}</b></td><td style={{ color: col(tProy.i - tProy.c), fontWeight: 700 }}><b>{eur(tProy.i - tProy.c)}</b></td><td>{pc(tProy.i, tProy.c)}</td></tr></tbody></table>}
+      <div className="muted" style={{ marginTop: 6 }}>«al 100 %» = margen que quedaría si se termina todo el proyecto con el rendimiento actual (cepas hechas y su coste hasta hoy).</div>
     </div>
     <div className="card"><h3>Margen por día · últimos 14 días</h3>
       <div style={{ display: 'flex', gap: 4, alignItems: 'stretch' }}>
         {ultimos.map(u => (<div key={u.f} style={{ flex: 1, textAlign: 'center', fontSize: 10 }}>
           <div style={{ height: 60, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>{u.mg > 0 && <div title={eur(u.mg)} style={{ width: '70%', height: Math.max(3, u.mg / maxA * 56), background: 'var(--ok)', borderRadius: 3 }} />}</div>
           <div style={{ borderTop: '1px solid var(--border2)', height: 60, display: 'flex', alignItems: 'flex-start', justifyContent: 'center' }}>{u.mg < 0 && <div title={eur(u.mg)} style={{ width: '70%', height: Math.max(3, -u.mg / maxA * 56), background: 'var(--r)', borderRadius: 3 }} />}</div>
-          <div style={{ color: u.mg < 0 ? 'var(--r)' : 'var(--text2)', fontWeight: 600 }}>{u.n ? Math.round(u.mg) : ''}</div><div className="muted" style={{ fontSize: 10 }}>{u.f.slice(8)}/{u.f.slice(5, 7)}</div></div>))}
+          <div style={{ color: u.mg < 0 ? 'var(--r)' : 'var(--text2)', fontWeight: 600 }}>{u.n ? Math.round(u.mg) : ''}</div><div className="muted" style={{ fontSize: 10 }}>{fdm(u.f)}</div></div>))}
       </div>
       <div className="muted" style={{ marginTop: 6 }}>Verde = ganamos · rojo = perdemos. Cuenta jornadas fichadas o validadas de clientes que se facturan (sin fermages).</div>
     </div>
@@ -55,7 +111,7 @@ function Dinero() {
       {lista.length === 0 ? <div className="muted">Aún no hay jornadas fichadas en estos días.</div> :
         <table style={{ whiteSpace: 'nowrap' }}><thead><tr><th>Día</th><th>Cliente · servicio</th><th>Horas</th><th>Cepas/kg</th><th>Ingreso</th><th>Coste</th><th>Margen</th><th>Ingreso/h</th></tr></thead>
           <tbody>{lista.map(j => { const mg = j.ingreso - j.coste; return (<tr key={j.id}>
-            <td>{j.fecha.slice(8)}/{j.fecha.slice(5, 7)}</td><td>{j.cliente}<div className="muted">{j.servicio}{j.modalidad !== 'hora' ? ' · por ' + j.modalidad : ''}{j.estado === 'fichada' ? ' · sin validar' : ''}</div></td>
+            <td>{fdm(j.fecha)}</td><td>{j.cliente}<div className="muted">{j.servicio}{j.modalidad !== 'hora' ? ' · por ' + j.modalidad : ''}{j.estado === 'fichada' ? ' · sin validar' : ''}</div></td>
             <td>{Math.round(j.horas * 10) / 10}</td><td>{j.cantidad ? j.cantidad.toLocaleString(loc()) : '—'}</td>
             <td>{j.sinTarifa ? <span style={{ color: 'var(--r)' }}>sin tarifa</span> : eur(j.ingreso)}</td><td>{eur(j.coste)}</td>
             <td style={{ color: j.sinTarifa ? 'var(--text2)' : col(mg), fontWeight: 700 }}>{j.sinTarifa ? '—' : eur(mg)}</td>
