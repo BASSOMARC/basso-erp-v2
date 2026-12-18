@@ -6,12 +6,13 @@ const vig = (lista: any[], fecha: string) => lista.filter(x => x.desde <= fecha)
 /** Margen por jornada (coste con recargo de horas extra semanal 25 % / 50 %, igual que en Rentabilidad) entre a (incl.) y b (excl.). Solo jornadas fichadas o validadas. Solo para administradores (costes y tarifas son admin). */
 export async function cargarMargen(a: string, b: string): Promise<{ js: Jm[]; sinCoste: number; sinTarifa: number }> {
   const emb = 'tareas(modalidad,cliente_id,proyecto_id,servicios(nombre),proyectos(nombre,cantidad_objetivo,estado),clientes(nombre,no_facturable))';
-  const [lin, cant, coste, prima, tar, rec] = await Promise.all([
+  const [lin, cant, coste, prima, tar, rec, subs] = await Promise.all([
     todas((x, z) => sb.from('jornada_trabajador').select(`id,trabajador_id,horas_normal,horas_extra,funcion,trabajadores(tipo),jornadas!inner(id,fecha,estado,${emb})`).is('borrado_en', null).eq('confirmado', true).eq('ausente', false).gte('jornadas.fecha', a).lt('jornadas.fecha', b).in('jornadas.estado', ['fichada', 'validada']).order('id').range(x, z)),
     todas((x, z) => sb.from('jornada_cantidad').select(`unidad,cantidad,jornadas!inner(id,fecha,estado,${emb})`).is('borrado_en', null).gte('jornadas.fecha', a).lt('jornadas.fecha', b).in('jornadas.estado', ['fichada', 'validada']).order('id').range(x, z)),
     sb.from('coste_hora').select('*'), sb.from('prima_porteur').select('*'),
     todas((x, z) => sb.from('tarifas').select('*').order('id').range(x, z)),
     todas((x, z) => sb.from('jt_recargo').select('id,h_recargo').gte('fecha', a).lt('fecha', b).order('id').range(x, z)),
+    todas((x, z) => sb.from('subcontratos').select('id,fecha,cantidad,unidad,precio,estado,subcontratistas(nombre),proyectos(id,nombre,cantidad_objetivo,estado,cliente_id,clientes(nombre,no_facturable),tareas(modalidad,servicios(nombre)))').is('borrado_en', null).gte('fecha', a).lt('fecha', b).order('id').range(x, z)),
   ]);
   const recMap = new Map<string, number>(rec.map((x: any) => [x.id, Number(x.h_recargo)]));
   if (coste.error) throw coste.error; if (prima.error) throw prima.error;
@@ -46,6 +47,15 @@ export async function cargarMargen(a: string, b: string): Promise<{ js: Jm[]; si
     const p = precio(cli, m.servicio, uni, m.fecha);
     if (!p) { m.sinTarifa = true; sinTarifa++; return; }
     m.ingreso = (uni === 'hora' ? m.horas : m.cantidad) * Number(p.precio);
+  });
+  // Subcontratas por cepas: coste = cepas x precio pactado con la subcontrata; ingreso = esas cepas x nuestra tarifa al cliente
+  subs.forEach((r: any) => {
+    const p = r.proyectos; if (!p || !(Number(r.cantidad) > 0)) return;
+    const t = (p.tareas || [])[0]; const serv = t?.servicios?.nombre || 'Sin servicio'; const nf = !!p.clientes?.no_facturable;
+    const pr = nf ? null : precio(p.cliente_id, serv, 'cepa', r.fecha);
+    const cant = Number(r.cantidad);
+    M['sub-' + r.id] = { id: 'sub-' + r.id, fecha: r.fecha, estado: r.estado === 'validado' ? 'validada' : 'fichada', cliente: p.clientes?.nombre || '—', servicio: serv + ' · subcontrata' + (r.subcontratistas?.nombre ? ' (' + r.subcontratistas.nombre + ')' : ''), modalidad: 'cepa', nf, horas: 0, personas: 0, cantidad: cant, unidad: 'cepas', proyecto: p.nombre || '', proyectoId: p.id, objetivo: Number(p.cantidad_objetivo || 0), proyEstado: p.estado || '', coste: cant * Number(r.precio || 0), ingreso: pr ? cant * Number(pr.precio) : 0, sinTarifa: !nf && !pr };
+    if (!nf && !pr) sinTarifa++;
   });
   return { js: Object.values(M).sort((x, y) => y.fecha.localeCompare(x.fecha) || x.cliente.localeCompare(y.cliente)), sinCoste, sinTarifa };
 }
