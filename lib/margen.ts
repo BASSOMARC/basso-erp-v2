@@ -12,7 +12,7 @@ export async function cargarMargen(a: string, b: string): Promise<{ js: Jm[]; si
     sb.from('coste_hora').select('*'), sb.from('prima_porteur').select('*'),
     todas((x, z) => sb.from('tarifas').select('*').order('id').range(x, z)),
     todas((x, z) => sb.from('jt_recargo').select('id,h_recargo').gte('fecha', a).lt('fecha', b).order('id').range(x, z)),
-    todas((x, z) => sb.from('subcontratos').select('id,fecha,cantidad,unidad,precio,estado,subcontratistas(nombre),proyectos(id,nombre,cantidad_objetivo,estado,cliente_id,clientes(nombre,no_facturable),tareas(modalidad,servicios(nombre)))').is('borrado_en', null).gte('fecha', a).lt('fecha', b).order('id').range(x, z)),
+    todas((x, z) => sb.from('subcontratos').select('id,fecha,modo_cobro,horas,cepas_hechas,precio,estado,subcontratistas(nombre),proyectos(id,nombre,cantidad_objetivo,estado,cliente_id,clientes(nombre,no_facturable),tareas(modalidad,servicios(nombre)))').is('borrado_en', null).gte('fecha', a).lt('fecha', b).order('id').range(x, z)),
   ]);
   const recMap = new Map<string, number>(rec.map((x: any) => [x.id, Number(x.h_recargo)]));
   if (coste.error) throw coste.error; if (prima.error) throw prima.error;
@@ -50,11 +50,11 @@ export async function cargarMargen(a: string, b: string): Promise<{ js: Jm[]; si
   });
   // Subcontratas por cepas: coste = cepas x precio pactado con la subcontrata; ingreso = esas cepas x nuestra tarifa al cliente
   subs.forEach((r: any) => {
-    const p = r.proyectos; if (!p || !(Number(r.cantidad) > 0)) return;
+    const p = r.proyectos; const porHora = r.modo_cobro === 'hora'; const cant = Number(r.cepas_hechas || 0); const base = porHora ? Number(r.horas || 0) : cant;
+    if (!p || !(base > 0 || cant > 0)) return;
     const t = (p.tareas || [])[0]; const serv = t?.servicios?.nombre || 'Sin servicio'; const nf = !!p.clientes?.no_facturable;
     const pr = nf ? null : precio(p.cliente_id, serv, 'cepa', r.fecha);
-    const cant = Number(r.cantidad);
-    M['sub-' + r.id] = { id: 'sub-' + r.id, fecha: r.fecha, estado: r.estado === 'validado' ? 'validada' : 'fichada', cliente: p.clientes?.nombre || '—', servicio: serv + ' · subcontrata' + (r.subcontratistas?.nombre ? ' (' + r.subcontratistas.nombre + ')' : ''), modalidad: 'cepa', nf, horas: 0, personas: 0, cantidad: cant, unidad: 'cepas', proyecto: p.nombre || '', proyectoId: p.id, objetivo: Number(p.cantidad_objetivo || 0), proyEstado: p.estado || '', coste: cant * Number(r.precio || 0), ingreso: pr ? cant * Number(pr.precio) : 0, sinTarifa: !nf && !pr };
+    M['sub-' + r.id] = { id: 'sub-' + r.id, fecha: r.fecha, estado: r.estado === 'validado' ? 'validada' : 'fichada', cliente: p.clientes?.nombre || '—', servicio: serv + ' · subcontrata' + (r.subcontratistas?.nombre ? ' (' + r.subcontratistas.nombre + ')' : ''), modalidad: 'cepa', nf, horas: 0, personas: 0, cantidad: cant, unidad: 'cepas', proyecto: p.nombre || '', proyectoId: p.id, objetivo: Number(p.cantidad_objetivo || 0), proyEstado: p.estado || '', coste: base * Number(r.precio || 0), ingreso: pr ? cant * Number(pr.precio) : 0, sinTarifa: !nf && !pr };
     if (!nf && !pr) sinTarifa++;
   });
   return { js: Object.values(M).sort((x, y) => y.fecha.localeCompare(x.fecha) || x.cliente.localeCompare(y.cliente)), sinCoste, sinTarifa };
