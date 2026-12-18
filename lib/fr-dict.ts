@@ -4,7 +4,7 @@
 export const FR: Record<string, string> = {
   // Menú
   'Resumen': 'Tableau de bord', 'Calendario': 'Calendrier', 'Planificar': 'Planifier', 'Fichaje': 'Pointage', 'Validar': 'Valider',
-  'Control de horas': 'Suivi des heures', 'Horas': 'Heures', 'Equipo y clientes': 'Équipe et clients', 'Dinero': 'Argent', 'Gestión': 'Gestion',
+  'Control de horas': 'Suivi des heures', 'Horas': 'Heures', 'Equipo y clientes': 'Équipe et clients', 'Dinero': 'Argent', 'Gestión': 'Gestion', 'Sistema': 'Système', 'Subcontratación': 'Sous-traitance',
   'Incidencias': 'Incidents', 'Clientes': 'Clients', 'Trabajadores': 'Ouvriers', 'Proyectos': 'Chantiers', 'Bitácora': 'Journal',
   'Costes y tarifas': 'Coûts et tarifs', 'Rentabilidad': 'Rentabilité', 'Mis jornadas': 'Mes journées',
   // Comunes

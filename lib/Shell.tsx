@@ -7,10 +7,17 @@ import { useT, aplicarIdioma, cambiarIdioma } from './i18n';
 import { activarTraductor } from './traducir';
 export const LOGO = 'https://i.postimg.cc/bvDHmp47/WhatsApp-Image-2026-05-14-at-17-24-20-(6).jpg';
 const NAV: Record<string, [string, string, string?][]> = {
-  admin: [['/dashboard', 'Resumen'], ['/calendario', 'Calendario'], ['/planificar', 'Planificar'], ['/previstos', 'Trabajos previstos'], ['/fichaje', 'Fichaje'], ['/validar', 'Validar'], ['/horas', 'Control de horas'],
-    ['/incidencias', 'Incidencias', 'Equipo y clientes'], ['/clientes', 'Clientes', 'Equipo y clientes'], ['/trabajadores', 'Trabajadores', 'Equipo y clientes'], ['/proyectos', 'Proyectos', 'Equipo y clientes'], ['/bitacora', 'Bitácora', 'Equipo y clientes'], ['/portal', 'Vista cliente', 'Equipo y clientes'],
-    ['/costes', 'Costes y tarifas', 'Dinero'], ['/subcontratas', 'Subcontratación', 'Dinero'], ['/rentabilidad', 'Rentabilidad', 'Dinero'], ['/releve', "Relevé d'heures", 'Dinero'], ['/copia', 'Copia de seguridad', 'Dinero']],
-  secretaria: [['/dashboard', 'Resumen'], ['/calendario', 'Calendario'], ['/planificar', 'Planificar'], ['/previstos', 'Trabajos previstos'], ['/horas', 'Horas'], ['/releve', "Relevé d'heures"], ['/incidencias', 'Incidencias'], ['/clientes', 'Clientes', 'Gestión'], ['/trabajadores', 'Trabajadores', 'Gestión'], ['/proyectos', 'Proyectos', 'Gestión'], ['/bitacora', 'Bitácora', 'Gestión']],
+  admin: [['/dashboard', 'Resumen'],
+    ['/calendario', 'Calendario', 'Trabajo'], ['/planificar', 'Planificar', 'Trabajo'], ['/previstos', 'Trabajos previstos', 'Trabajo'], ['/proyectos', 'Proyectos', 'Trabajo'], ['/incidencias', 'Incidencias', 'Trabajo'], ['/bitacora', 'Bitácora', 'Trabajo'],
+    ['/fichaje', 'Fichaje', 'Horas'], ['/validar', 'Validar', 'Horas'], ['/horas', 'Control de horas', 'Horas'],
+    ['/trabajadores', 'Trabajadores', 'Equipo'], ['/subcontratas', 'Subcontratación', 'Equipo'],
+    ['/clientes', 'Clientes', 'Clientes'], ['/portal', 'Vista cliente', 'Clientes'], ['/releve', "Relevé d'heures", 'Clientes'],
+    ['/costes', 'Costes y tarifas', 'Dinero'], ['/rentabilidad', 'Rentabilidad', 'Dinero'],
+    ['/copia', 'Copia de seguridad', 'Sistema']],
+  secretaria: [['/dashboard', 'Resumen'],
+    ['/calendario', 'Calendario', 'Trabajo'], ['/planificar', 'Planificar', 'Trabajo'], ['/previstos', 'Trabajos previstos', 'Trabajo'], ['/proyectos', 'Proyectos', 'Trabajo'], ['/incidencias', 'Incidencias', 'Trabajo'], ['/bitacora', 'Bitácora', 'Trabajo'],
+    ['/horas', 'Horas', 'Horas'], ['/trabajadores', 'Trabajadores', 'Equipo'],
+    ['/clientes', 'Clientes', 'Clientes'], ['/releve', "Relevé d'heures", 'Clientes']],
   jefe: [['/fichaje', 'Mis jornadas']],
   cliente: [['/portal', 'Espace client']],
 };
@@ -117,6 +124,7 @@ export default function Shell({ roles, children }: { roles: string[]; children: 
         {(NAV[perfil.rol] || []).filter(x => !x[2]).map(([h, tx]) => <Link key={h} href={h} className={path === h ? 'active' : ''}>{perfil.rol === 'jefe' ? t('myDays') : tx}</Link>)}
         {Array.from(new Set((NAV[perfil.rol] || []).filter(x => x[2]).map(x => x[2]!))).map(g => {
           const items = (NAV[perfil.rol] || []).filter(x => x[2] === g); const act = items.some(x => x[0] === path);
+          if (items.length === 1) return <Link key={g} href={items[0][0]} className={path === items[0][0] ? 'active' : ''}>{items[0][1]}</Link>;
           return (<details key={g + path} className={'navg' + (act ? ' active' : '')}><summary>{g} ▾</summary><div className="navmenu">{items.map(([h, tx]) => <Link key={h} href={h} className={path === h ? 'active' : ''}>{tx}</Link>)}</div></details>);
         })}
         {(perfil.rol === 'admin' || perfil.rol === 'secretaria') && <a href={ORGANIZADOR} target="_blank" rel="noopener">Organizador ↗</a>}
